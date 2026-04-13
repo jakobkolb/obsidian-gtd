@@ -69,7 +69,19 @@ class main {
 
     const chosen = await this.tp.system.suggester(options.map(x => x.label), options)
     if (chosen) {
-      return chosen.function(this, chosen.params)
+      const result = await chosen.function(this, chosen.params)
+      // Detect if invoked via Templater's "Create" command instead of the "Insert" command.
+      // Both commands exist for every template in enabled_templates_hotkeys. If the wrong
+      // one is bound to the hotkey, Templater creates a new Untitled note and uses the
+      // template output as its content.
+      // We detect this by comparing the Templater target file path (the new Untitled file)
+      // against the currently active view's file path (still the original, because Templater
+      // hasn't opened the new file yet when the template runs).
+      // Returning null signals Templater to delete the erroneously created new file.
+      if (this.view?.file?.path != null && this.file.path !== this.view.file.path) {
+        return null
+      }
+      return result
     } else {
       return ''
     }
@@ -104,6 +116,13 @@ class main {
       }
     }
 
+    // Insert the task directly via the editor API rather than relying on Templater's
+    // return-value mechanism. This is important for "Create" mode compatibility:
+    // when Templater's "Create" command is used, note.view.editor still refers to
+    // the ORIGINAL file's editor (Templater hasn't switched the active leaf yet),
+    // so replaceRange puts the task in the right place in both Insert and Create mode.
+    note.view.editor.replaceRange(prefix + task, cursor)
+
     setTimeout(() => {
       // After inserting the task, move the cursor before the date-added value.
       // Yes a timeout is a "bad" way to do this, but it's simple and it works.
@@ -112,7 +131,7 @@ class main {
       note.view.editor.setCursor(cursor)
     }, 150)
 
-    return prefix + task
+    return ''
   }
 
   toggleSomeday(note) {
